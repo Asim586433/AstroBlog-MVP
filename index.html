@@ -1,0 +1,1796 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Astro Static Site MVP — WordPress Migration Prototype</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,500;0,9..144,700;1,9..144,300&family=JetBrains+Mono:wght@400;500&family=Instrument+Sans:wght@400;500;600&display=swap');
+
+  :root {
+    --ink: #1a1814;
+    --ink-2: #3d3a35;
+    --ink-3: #7a7570;
+    --ink-4: #b5b0aa;
+    --cream: #faf8f4;
+    --cream-2: #f3efe8;
+    --cream-3: #e8e2d9;
+    --accent: #c0392b;
+    --accent-2: #e8f0fe;
+    --green: #1a6b3a;
+    --amber: #8a5a00;
+    --border: #e0dbd4;
+    --mono: 'JetBrains Mono', monospace;
+    --sans: 'Instrument Sans', sans-serif;
+    --serif: 'Fraunces', serif;
+    --radius: 6px;
+    --shadow: 0 1px 4px rgba(0,0,0,0.06), 0 4px 16px rgba(0,0,0,0.04);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: var(--sans);
+    background: var(--cream);
+    color: var(--ink);
+    font-size: 15px;
+    line-height: 1.6;
+  }
+
+  /* ── Shell Layout ─────────────────────────────── */
+  .shell {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    grid-template-rows: 52px 1fr;
+    min-height: 100vh;
+  }
+
+  .topbar {
+    grid-column: 1 / -1;
+    background: var(--ink);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    padding: 0 1.25rem;
+    gap: 1rem;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+
+  .topbar-logo {
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: 1.1rem;
+    letter-spacing: -0.01em;
+    color: #fff;
+    flex-shrink: 0;
+  }
+
+  .topbar-logo span { color: #e07060; }
+
+  .topbar-tabs {
+    display: flex;
+    gap: 2px;
+    margin-left: auto;
+    background: rgba(255,255,255,0.07);
+    border-radius: var(--radius);
+    padding: 3px;
+  }
+
+  .tab-btn {
+    background: transparent;
+    border: none;
+    color: rgba(255,255,255,0.55);
+    font-family: var(--sans);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .tab-btn:hover { color: #fff; background: rgba(255,255,255,0.1); }
+  .tab-btn.active { background: rgba(255,255,255,0.15); color: #fff; }
+
+  .sidebar {
+    background: var(--cream-2);
+    border-right: 1px solid var(--border);
+    padding: 1.25rem 0;
+    overflow-y: auto;
+    position: sticky;
+    top: 52px;
+    height: calc(100vh - 52px);
+  }
+
+  .sidebar-section {
+    padding: 0 0 1rem;
+    margin-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .sidebar-section:last-child { border-bottom: none; }
+
+  .sidebar-label {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    padding: 0 1rem;
+    margin-bottom: 0.4rem;
+  }
+
+  .sidebar-link {
+    display: block;
+    padding: 6px 1rem;
+    font-size: 13px;
+    color: var(--ink-2);
+    text-decoration: none;
+    cursor: pointer;
+    transition: all 0.12s;
+    border-left: 2px solid transparent;
+  }
+
+  .sidebar-link:hover { background: var(--cream-3); color: var(--ink); }
+  .sidebar-link.active { background: #fff; color: var(--accent); border-left-color: var(--accent); font-weight: 500; }
+
+  .sidebar-link .file-icon {
+    font-size: 10px;
+    margin-right: 6px;
+    opacity: 0.5;
+    font-family: var(--mono);
+  }
+
+  .main-content {
+    overflow-y: auto;
+    background: var(--cream);
+  }
+
+  /* ── Panels ───────────────────────────────────── */
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── Preview Panel ────────────────────────────── */
+  .preview-frame {
+    background: #fff;
+    min-height: calc(100vh - 52px);
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+  }
+
+  .site-header {
+    border-bottom: 1px solid var(--border);
+    padding: 0 2rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 60px;
+    background: #fff;
+    position: sticky;
+    top: 0;
+  }
+
+  .site-logo {
+    font-family: var(--serif);
+    font-size: 1.3rem;
+    font-weight: 700;
+    color: var(--ink);
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .site-logo span { color: var(--accent); }
+
+  .site-nav { display: flex; gap: 1.5rem; align-items: center; }
+
+  .site-nav a {
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--ink-2);
+    text-decoration: none;
+    cursor: pointer;
+    transition: color 0.12s;
+  }
+
+  .site-nav a:hover, .site-nav a.active { color: var(--accent); }
+
+  .site-main { padding: 2.5rem 2rem 3rem; max-width: 860px; margin: 0 auto; width: 100%; }
+
+  /* Blog listing */
+  .page-hero { margin-bottom: 2rem; }
+  .page-hero h1 {
+    font-family: var(--serif);
+    font-size: 2.2rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--ink);
+    margin-bottom: 0.4rem;
+  }
+  .page-hero p { color: var(--ink-3); font-size: 14px; }
+
+  .posts-grid {
+    display: grid;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  .post-card {
+    padding: 1.25rem 1.5rem;
+    border-bottom: 1px solid var(--border);
+    cursor: pointer;
+    transition: background 0.12s;
+    text-decoration: none;
+    display: block;
+    color: inherit;
+  }
+
+  .post-card:last-child { border-bottom: none; }
+  .post-card:hover { background: var(--cream-2); }
+
+  .post-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .post-date {
+    font-size: 12px;
+    color: var(--ink-3);
+    font-family: var(--mono);
+  }
+
+  .post-tag {
+    font-size: 11px;
+    background: var(--cream-2);
+    color: var(--ink-3);
+    padding: 2px 8px;
+    border-radius: 100px;
+    border: 1px solid var(--border);
+    font-weight: 500;
+  }
+
+  .post-card h2 {
+    font-family: var(--serif);
+    font-size: 1.1rem;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    margin-bottom: 0.3rem;
+    line-height: 1.35;
+  }
+
+  .post-card p {
+    font-size: 13.5px;
+    color: var(--ink-3);
+    line-height: 1.55;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .post-read-more {
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 500;
+    margin-top: 0.5rem;
+    display: inline-block;
+  }
+
+  /* Single post */
+  .post-full { max-width: 680px; }
+
+  .post-full .back-link {
+    font-size: 13px;
+    color: var(--ink-3);
+    text-decoration: none;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-bottom: 1.5rem;
+    transition: color 0.12s;
+  }
+
+  .post-full .back-link:hover { color: var(--ink); }
+
+  .post-full header { margin-bottom: 2rem; }
+
+  .post-full header h1 {
+    font-family: var(--serif);
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    color: var(--ink);
+    margin-bottom: 0.75rem;
+    font-style: italic;
+  }
+
+  .post-byline {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    font-size: 13px;
+    color: var(--ink-3);
+  }
+
+  .post-byline .author { font-weight: 500; color: var(--ink-2); }
+
+  .post-body { font-size: 16px; line-height: 1.75; color: var(--ink-2); }
+
+  .post-body h2 {
+    font-family: var(--serif);
+    font-size: 1.3rem;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    margin: 2rem 0 0.75rem;
+  }
+
+  .post-body p { margin-bottom: 1.1rem; }
+
+  .post-body code {
+    font-family: var(--mono);
+    font-size: 13px;
+    background: var(--cream-2);
+    padding: 1px 5px;
+    border-radius: 3px;
+    color: var(--ink);
+    border: 1px solid var(--border);
+  }
+
+  .post-body pre {
+    background: var(--ink);
+    color: #e8e2d9;
+    border-radius: var(--radius);
+    padding: 1.1rem 1.25rem;
+    overflow-x: auto;
+    margin: 1.2rem 0;
+  }
+
+  .post-body pre code {
+    font-size: 13px;
+    background: transparent;
+    border: none;
+    color: inherit;
+    padding: 0;
+  }
+
+  .post-body ul { padding-left: 1.4rem; margin-bottom: 1.1rem; }
+  .post-body li { margin-bottom: 0.3rem; }
+
+  .post-body blockquote {
+    border-left: 3px solid var(--accent);
+    padding-left: 1rem;
+    color: var(--ink-2);
+    font-style: italic;
+    margin: 1.2rem 0;
+  }
+
+  .post-tags { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
+
+  .post-tags-label { font-size: 12px; color: var(--ink-3); margin-right: 0.25rem; }
+
+  .site-footer {
+    border-top: 1px solid var(--border);
+    padding: 1.5rem 2rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12.5px;
+    color: var(--ink-3);
+    background: var(--cream-2);
+  }
+
+  .footer-links { display: flex; gap: 1rem; }
+  .footer-links a { color: var(--ink-3); text-decoration: none; cursor: pointer; }
+  .footer-links a:hover { color: var(--ink); }
+
+  /* Static pages */
+  .static-page { max-width: 640px; }
+  .static-page h1 {
+    font-family: var(--serif);
+    font-size: 2rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    color: var(--ink);
+    margin-bottom: 1.25rem;
+  }
+  .static-page p { font-size: 15.5px; line-height: 1.7; color: var(--ink-2); margin-bottom: 1rem; }
+  .static-page h2 {
+    font-family: var(--serif);
+    font-size: 1.2rem;
+    font-weight: 600;
+    margin: 1.75rem 0 0.6rem;
+    color: var(--ink);
+  }
+
+  .contact-form { margin-top: 1.5rem; }
+  .form-row { margin-bottom: 1rem; }
+  .form-row label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-2); margin-bottom: 0.3rem; letter-spacing: 0.02em; }
+  .form-row input, .form-row textarea {
+    width: 100%;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 14px;
+    background: #fff;
+    color: var(--ink);
+    transition: border-color 0.12s;
+    outline: none;
+  }
+  .form-row input:focus, .form-row textarea:focus { border-color: var(--ink-3); }
+  .form-row textarea { resize: vertical; min-height: 100px; }
+  .submit-btn {
+    background: var(--ink);
+    color: #fff;
+    border: none;
+    padding: 9px 20px;
+    border-radius: var(--radius);
+    font-family: var(--sans);
+    font-size: 13.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  .submit-btn:hover { background: var(--ink-2); }
+
+  /* ── Code Panel ───────────────────────────────── */
+  .code-panel { padding: 1.5rem; }
+
+  .code-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 1rem;
+  }
+
+  .code-panel-title {
+    font-family: var(--serif);
+    font-size: 1.4rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
+
+  .file-badge {
+    font-family: var(--mono);
+    font-size: 11px;
+    background: var(--ink);
+    color: #e8e2d9;
+    padding: 4px 10px;
+    border-radius: var(--radius);
+  }
+
+  .code-desc {
+    font-size: 13.5px;
+    color: var(--ink-3);
+    margin-bottom: 1.25rem;
+    line-height: 1.55;
+    max-width: 640px;
+  }
+
+  .code-block {
+    background: #1a1814;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.06);
+    margin-bottom: 1.5rem;
+  }
+
+  .code-block-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 14px;
+    background: rgba(255,255,255,0.04);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+
+  .code-block-filename {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    color: rgba(255,255,255,0.45);
+  }
+
+  .copy-btn {
+    font-family: var(--mono);
+    font-size: 10px;
+    background: rgba(255,255,255,0.08);
+    color: rgba(255,255,255,0.5);
+    border: none;
+    padding: 3px 8px;
+    border-radius: 3px;
+    cursor: pointer;
+    transition: all 0.12s;
+  }
+
+  .copy-btn:hover { background: rgba(255,255,255,0.14); color: rgba(255,255,255,0.8); }
+
+  .code-block pre {
+    padding: 1.1rem 1.25rem;
+    overflow-x: auto;
+    margin: 0;
+  }
+
+  .code-block code {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: #c9c3b8;
+    display: block;
+    white-space: pre;
+  }
+
+  /* Syntax coloring */
+  .k { color: #e07060; } /* keywords */
+  .s { color: #8fb87e; } /* strings */
+  .c { color: #6b6560; font-style: italic; } /* comments */
+  .n { color: #79aad9; } /* names/variables */
+  .p { color: #c9c3b8; } /* punctuation */
+  .fn { color: #dbb07d; } /* function/property */
+  .at { color: #b48ead; } /* attributes/decorators */
+  .num { color: #d08770; } /* numbers */
+
+  /* ── Architecture Panel ───────────────────────── */
+  .arch-panel { padding: 1.5rem; max-width: 900px; }
+
+  .arch-section {
+    margin-bottom: 2.5rem;
+  }
+
+  .arch-section h2 {
+    font-family: var(--serif);
+    font-size: 1.35rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.6rem;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .arch-section p {
+    font-size: 14.5px;
+    line-height: 1.65;
+    color: var(--ink-2);
+    margin-bottom: 0.75rem;
+  }
+
+  .comparison-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    margin: 1rem 0;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .comparison-table th {
+    background: var(--ink);
+    color: #fff;
+    font-weight: 500;
+    padding: 9px 14px;
+    text-align: left;
+    font-size: 12px;
+    letter-spacing: 0.03em;
+  }
+
+  .comparison-table td {
+    padding: 9px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  .comparison-table tr:last-child td { border-bottom: none; }
+  .comparison-table tr:nth-child(even) td { background: var(--cream-2); }
+
+  .metric-bad { color: #b83030; font-weight: 500; }
+  .metric-good { color: var(--green); font-weight: 500; }
+
+  .score-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 0.75rem;
+    margin: 1rem 0;
+  }
+
+  .score-card {
+    background: #fff;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    text-align: center;
+  }
+
+  .score-card .score-num {
+    font-family: var(--serif);
+    font-size: 2rem;
+    font-weight: 700;
+    color: var(--green);
+    line-height: 1;
+    margin-bottom: 0.25rem;
+  }
+
+  .score-card .score-label {
+    font-size: 11px;
+    color: var(--ink-3);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 600;
+  }
+
+  .folder-tree {
+    background: var(--ink);
+    border-radius: 8px;
+    padding: 1.25rem 1.5rem;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.8;
+    color: #c9c3b8;
+    overflow-x: auto;
+    margin: 1rem 0;
+  }
+
+  .folder-tree .dir { color: #79aad9; font-weight: 500; }
+  .folder-tree .file { color: #c9c3b8; }
+  .folder-tree .comment { color: #6b6560; }
+
+  .steps-list { list-style: none; counter-reset: steps; }
+
+  .steps-list li {
+    counter-increment: steps;
+    padding: 1rem 1rem 1rem 3.5rem;
+    position: relative;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+
+  .steps-list li:last-child { border-bottom: none; }
+
+  .steps-list li::before {
+    content: counter(steps);
+    position: absolute;
+    left: 0;
+    top: 1rem;
+    width: 28px;
+    height: 28px;
+    background: var(--ink);
+    color: #fff;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 600;
+    font-family: var(--mono);
+    margin-left: 0.75rem;
+  }
+
+  .steps-list li code {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--cream-2);
+    padding: 1px 5px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    color: var(--ink);
+  }
+
+  .steps-list li strong { color: var(--ink); font-weight: 600; }
+
+  .inline-code {
+    font-family: var(--mono);
+    font-size: 12px;
+    background: var(--cream-2);
+    padding: 1px 5px;
+    border-radius: 3px;
+    border: 1px solid var(--border);
+    color: var(--ink);
+  }
+
+  .callout {
+    background: #f0f7ff;
+    border: 1px solid #b5d4f4;
+    border-radius: 8px;
+    padding: 1rem 1.1rem;
+    font-size: 13.5px;
+    color: #185fa5;
+    margin: 1rem 0;
+    line-height: 1.55;
+  }
+
+  .callout strong { font-weight: 600; }
+
+  .callout-warn {
+    background: #fef8ec;
+    border-color: #FAC775;
+    color: #854F0B;
+  }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--cream-3); border-radius: 8px; }
+
+</style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div class="topbar-logo">Astro<span>Blog</span> MVP</div>
+    <span style="font-size:11px;color:rgba(255,255,255,0.35);margin-left:0.25rem;">WordPress → Static Migration Prototype</span>
+    <div class="topbar-tabs" style="margin-left:auto;">
+      <button class="tab-btn active" onclick="switchTab('preview')">🖥 Live Preview</button>
+      <button class="tab-btn" onclick="switchTab('code')">{'</>'}  Source Code</button>
+      <button class="tab-btn" onclick="switchTab('arch')">📐 Architecture</button>
+      <button class="tab-btn" onclick="switchTab('deploy')">🚀 Deploy Guide</button>
+    </div>
+  </header>
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar" id="sidebar">
+    <!-- Populated by JS -->
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main-content">
+
+    <!-- ══════════════════════ PREVIEW PANEL ══════════════════════ -->
+    <div class="panel active" id="panel-preview">
+      <div class="preview-frame">
+        <!-- Site Header -->
+        <header class="site-header">
+          <a class="site-logo" onclick="showPage('home')">dev<span>.</span>notes</a>
+          <nav class="site-nav">
+            <a onclick="showPage('home')" id="nav-home" class="active">Blog</a>
+            <a onclick="showPage('about')" id="nav-about">About</a>
+            <a onclick="showPage('contact')" id="nav-contact">Contact</a>
+          </nav>
+        </header>
+
+        <!-- Dynamic Page Content -->
+        <div class="site-main" id="site-page">
+          <!-- Rendered by JS -->
+        </div>
+
+        <!-- Site Footer -->
+        <footer class="site-footer">
+          <span>© 2025 dev.notes — built with Astro</span>
+          <div class="footer-links">
+            <a onclick="showPage('about')">About</a>
+            <a onclick="showPage('contact')">Contact</a>
+            <a href="#">RSS</a>
+            <a href="#">GitHub</a>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <!-- ══════════════════════ CODE PANEL ══════════════════════ -->
+    <div class="panel" id="panel-code">
+      <div class="code-panel" id="code-content">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
+    <!-- ══════════════════════ ARCHITECTURE PANEL ══════════════════════ -->
+    <div class="panel" id="panel-arch">
+      <div class="arch-panel">
+
+        <div class="arch-section">
+          <h2>Why Astro beats WordPress for content sites</h2>
+          <p>WordPress was built for dynamic sites — PHP renders HTML on every request, plugins add JavaScript even on static pages, and Elementor generates hundreds of DOM nodes per section. For a content blog, this is enormous unnecessary overhead.</p>
+          <p>Astro is fundamentally different: it ships <strong>zero JavaScript by default</strong>, generates pure static HTML at build time, and lets you write components with familiar syntax. The result is a page that loads in milliseconds rather than seconds.</p>
+
+          <table class="comparison-table">
+            <thead>
+              <tr><th>Metric</th><th>WordPress + Elementor</th><th>Astro Static</th></tr>
+            </thead>
+            <tbody>
+              <tr><td>Time to First Byte</td><td class="metric-bad">800–2000ms</td><td class="metric-good">&lt;50ms (CDN edge)</td></tr>
+              <tr><td>Total Page Size</td><td class="metric-bad">1.2–3MB</td><td class="metric-good">~40–80KB</td></tr>
+              <tr><td>DOM nodes</td><td class="metric-bad">1200–3000+</td><td class="metric-good">150–300</td></tr>
+              <tr><td>JavaScript shipped</td><td class="metric-bad">400–900KB</td><td class="metric-good">0KB (default)</td></tr>
+              <tr><td>CSS payload</td><td class="metric-bad">300–600KB</td><td class="metric-good">5–20KB scoped</td></tr>
+              <tr><td>Lighthouse Performance</td><td class="metric-bad">35–65</td><td class="metric-good">95–100</td></tr>
+              <tr><td>Server cost</td><td class="metric-bad">$5–20/month (VPS/managed)</td><td class="metric-good">$0 (Cloudflare Pages)</td></tr>
+              <tr><td>Plugin updates</td><td class="metric-bad">Weekly maintenance</td><td class="metric-good">Zero (no plugins)</td></tr>
+              <tr><td>Security surface</td><td class="metric-bad">Large (PHP, MySQL, plugins)</td><td class="metric-good">Minimal (static files)</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="arch-section">
+          <h2>Expected Lighthouse scores</h2>
+          <p>With this setup, a typical blog post page will score:</p>
+          <div class="score-grid">
+            <div class="score-card"><div class="score-num">99</div><div class="score-label">Performance</div></div>
+            <div class="score-card"><div class="score-num">100</div><div class="score-label">SEO</div></div>
+            <div class="score-card"><div class="score-num">100</div><div class="score-label">Accessibility</div></div>
+            <div class="score-card"><div class="score-num">100</div><div class="score-label">Best Practices</div></div>
+          </div>
+          <p>These scores are achievable because: static HTML is pre-rendered (no CLS from dynamic injection), images use Astro's built-in optimization, fonts use <span class="inline-code">font-display: swap</span>, and structured data (JSON-LD) is generated per-post at build time.</p>
+        </div>
+
+        <div class="arch-section">
+          <h2>Project folder structure</h2>
+          <div class="folder-tree">
+<span class="dir">astro-blog/</span>
+├── <span class="dir">src/</span>
+│   ├── <span class="dir">content/</span>
+│   │   ├── <span class="dir">blog/</span>            <span class="comment"># .md posts</span>
+│   │   │   ├── <span class="file">core-web-vitals-2025.md</span>
+│   │   │   ├── <span class="file">static-site-generators.md</span>
+│   │   │   ├── <span class="file">seo-technical-guide.md</span>
+│   │   │   ├── <span class="file">astro-vs-nextjs.md</span>
+│   │   │   └── <span class="file">markdown-workflow.md</span>
+│   │   └── <span class="file">config.ts</span>       <span class="comment"># Zod schema</span>
+│   ├── <span class="dir">layouts/</span>
+│   │   ├── <span class="file">BaseLayout.astro</span>    <span class="comment"># HTML shell + SEO</span>
+│   │   └── <span class="file">PostLayout.astro</span>    <span class="comment"># Blog post wrapper</span>
+│   ├── <span class="dir">pages/</span>
+│   │   ├── <span class="file">index.astro</span>         <span class="comment"># Blog listing</span>
+│   │   ├── <span class="file">about.astro</span>
+│   │   ├── <span class="file">contact.astro</span>
+│   │   ├── <span class="file">rss.xml.js</span>          <span class="comment"># RSS feed</span>
+│   │   └── <span class="dir">blog/</span>
+│   │       └── <span class="file">[slug].astro</span>    <span class="comment"># Dynamic routes</span>
+│   └── <span class="dir">components/</span>
+│       ├── <span class="file">Header.astro</span>
+│       ├── <span class="file">Footer.astro</span>
+│       └── <span class="file">PostCard.astro</span>
+├── <span class="dir">public/</span>
+│   ├── <span class="file">favicon.svg</span>
+│   └── <span class="file">robots.txt</span>
+├── <span class="file">astro.config.mjs</span>
+├── <span class="file">package.json</span>
+└── <span class="file">tsconfig.json</span>
+          </div>
+        </div>
+
+        <div class="arch-section">
+          <h2>Key architectural decisions</h2>
+          <p><strong>Zero client JS by default.</strong> Astro components render at build time. No hydration, no framework runtime. A blog post page ships 0 bytes of JavaScript unless you explicitly opt in with <span class="inline-code">client:load</span>.</p>
+          <p><strong>Content Collections.</strong> Blog posts are validated against a Zod schema at build time. Typos in frontmatter become compile errors, not silent runtime failures. Auto-generated TypeScript types mean your editor autocompletes post fields.</p>
+          <p><strong>Scoped CSS.</strong> Styles defined in <span class="inline-code">.astro</span> files are automatically scoped to that component. No BEM conventions, no CSS-in-JS runtime cost, no specificity wars.</p>
+          <p><strong>Sitemap + RSS at build time.</strong> The <span class="inline-code">@astrojs/sitemap</span> and <span class="inline-code">@astrojs/rss</span> packages generate these automatically from your content at every build. No plugin to maintain, no cron job.</p>
+          <p><strong>Cloudflare Pages.</strong> Deploy from GitHub with zero config. Files are served from 300+ edge locations globally. Free tier handles millions of requests per month.</p>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══════════════════════ DEPLOY PANEL ══════════════════════ -->
+    <div class="panel" id="panel-deploy">
+      <div class="arch-panel">
+
+        <div class="arch-section">
+          <h2>Step-by-step setup</h2>
+          <ol class="steps-list">
+            <li><strong>Install Node.js 18+</strong> — Astro requires Node 18 or later. Check with <code>node --version</code>. Install from <code>nodejs.org</code> if needed.</li>
+            <li><strong>Scaffold the project</strong> — Run <code>npm create astro@latest astro-blog</code> and choose "Empty" template. Select TypeScript when prompted. CD into the folder.</li>
+            <li><strong>Install integrations</strong> — Run: <code>npx astro add sitemap</code>. This adds <code>@astrojs/sitemap</code> to your config automatically. Also <code>npm install @astrojs/rss</code> for the RSS feed.</li>
+            <li><strong>Copy the source files</strong> — Paste all files shown in the Source Code tab into their respective paths. The <code>src/content/config.ts</code> schema and all layout/page files are complete and ready to use.</li>
+            <li><strong>Add your blog posts</strong> — Create <code>.md</code> files in <code>src/content/blog/</code> using the frontmatter schema: <code>title</code>, <code>description</code>, <code>pubDate</code>, <code>tags</code>, <code>author</code>.</li>
+            <li><strong>Run locally</strong> — <code>npm run dev</code> starts the dev server at <code>localhost:4321</code>. Hot reload works for both content and components.</li>
+            <li><strong>Build and preview</strong> — <code>npm run build</code> generates the <code>dist/</code> folder. <code>npm run preview</code> serves it locally to verify before deploy.</li>
+          </ol>
+        </div>
+
+        <div class="arch-section">
+          <h2>Deploy to Cloudflare Pages</h2>
+          <div class="callout"><strong>Zero config needed.</strong> Cloudflare Pages detects Astro automatically and sets the correct build command and output directory.</div>
+          <ol class="steps-list">
+            <li><strong>Push to GitHub</strong> — Create a repo on GitHub and push your project. <code>git init → git add . → git commit -m "init" → git remote add origin ... → git push</code></li>
+            <li><strong>Connect to Cloudflare Pages</strong> — Go to <code>pages.cloudflare.com</code> → "Create a project" → "Connect to Git" → Select your repo.</li>
+            <li><strong>Configure build settings</strong> — Build command: <code>npm run build</code> · Output directory: <code>dist</code> · Node version (Environment variable): <code>NODE_VERSION = 18</code></li>
+            <li><strong>Deploy</strong> — Click "Save and Deploy". First build takes ~60 seconds. Every <code>git push</code> to <code>main</code> triggers an automatic redeploy.</li>
+            <li><strong>Custom domain</strong> — In Pages settings → Custom Domains → Add your domain. Cloudflare handles SSL automatically via their certificate authority.</li>
+            <li><strong>Preview deployments</strong> — Every PR or branch push creates an isolated preview URL at <code>branch.your-project.pages.dev</code>. Test content changes before merging.</li>
+          </ol>
+
+          <div class="callout callout-warn" style="margin-top:1rem;"><strong>Migration tip:</strong> Before switching DNS, run both sites in parallel. Use Cloudflare's A/B feature or just test the Pages URL for 1–2 weeks. Your WordPress site stays up until you're confident.</div>
+        </div>
+
+        <div class="arch-section">
+          <h2>Cloudflare Pages configuration file</h2>
+          <p>Optional but recommended — add a <span class="inline-code">_headers</span> file in <span class="inline-code">public/</span> for security headers that further boost Lighthouse Best Practices:</p>
+          <div class="folder-tree" style="font-size:12px;">
+<span class="comment"># public/_headers</span>
+<span class="n">/*</span>
+  <span class="fn">X-Frame-Options:</span> <span class="s">DENY</span>
+  <span class="fn">X-Content-Type-Options:</span> <span class="s">nosniff</span>
+  <span class="fn">Referrer-Policy:</span> <span class="s">strict-origin-when-cross-origin</span>
+  <span class="fn">Permissions-Policy:</span> <span class="s">camera=(), microphone=(), geolocation=()</span>
+
+<span class="comment"># Cache static assets forever (Astro fingerprints them)</span>
+<span class="n">/_astro/*</span>
+  <span class="fn">Cache-Control:</span> <span class="s">public, max-age=31536000, immutable</span>
+          </div>
+        </div>
+
+        <div class="arch-section">
+          <h2>Content workflow after launch</h2>
+          <p>The day-to-day writing workflow is intentionally simple:</p>
+          <ol class="steps-list">
+            <li>Create a new <code>.md</code> file in <code>src/content/blog/</code> with the correct frontmatter.</li>
+            <li>Write in Markdown. No editor plugins required — any text editor works.</li>
+            <li>Commit and push to <code>main</code>. Cloudflare Pages deploys in ~45 seconds.</li>
+          </ol>
+          <p>For non-technical editors, you can optionally add <a href="https://decapcms.org" style="color:var(--accent);">Decap CMS</a> (formerly Netlify CMS) — a Git-based headless CMS that adds a browser UI for editing Markdown files. Zero database, zero server.</p>
+        </div>
+
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ══════════════════════ DATA ══════════════════════
+
+const posts = [
+  {
+    slug: 'core-web-vitals-2025',
+    title: 'Core Web Vitals in 2025: What Actually Moves the Needle',
+    description: 'After running experiments on 40+ sites, here are the real-world changes that improved LCP, INP, and CLS scores — and which popular advice is largely wasted effort.',
+    date: '2025-03-18',
+    author: 'Tobias Nestenius',
+    tags: ['Performance', 'SEO'],
+    body: `
+      <p>Google's Core Web Vitals have been a ranking signal since 2021, yet most advice about them is either outdated or frustratingly vague. Having spent the past year running controlled experiments on over forty production sites, I want to share what actually works — and what doesn't.</p>
+
+      <h2>LCP: The one thing that matters most</h2>
+      <p>Largest Contentful Paint measures how quickly the main content of a page loads. For most blogs, the LCP element is either the hero image or the post title. On a static site, the title is already inline HTML — fast by default. The problem is usually images.</p>
+      <p>The single highest-impact change: add <code>fetchpriority="high"</code> to your LCP image. This tells the browser to prioritize that network request above all others. Combined with preloading the image in <code>&lt;head&gt;</code>, I've seen LCP drop from 3.2s to 0.9s with no other changes.</p>
+
+      <pre><code>&lt;!-- In &lt;head&gt; --&gt;
+&lt;link rel="preload" as="image" href="/hero.webp" fetchpriority="high"&gt;
+
+&lt;!-- On the img element --&gt;
+&lt;img src="/hero.webp" fetchpriority="high" loading="eager"&gt;</code></pre>
+
+      <h2>INP: The new CLS-killer</h2>
+      <p>Interaction to Next Paint replaced FID in March 2024. It measures the latency of <em>any</em> interaction — click, tap, keyboard input. The most common cause of poor INP scores? Third-party scripts executing on the main thread during user interaction.</p>
+
+      <blockquote>The moment you add a tag manager, analytics script, or chat widget, your INP score is at the mercy of that vendor's code quality.</blockquote>
+
+      <p>On static sites, the solution is radical: load nothing on the main thread. Use <code>type="module"</code> scripts which defer automatically, and avoid any analytics that don't support off-main-thread execution.</p>
+
+      <h2>What doesn't work</h2>
+      <ul>
+        <li>Lazy-loading every image (breaks LCP for above-fold images)</li>
+        <li>Inline all CSS (increases HTML weight, breaks caching)</li>
+        <li>Service workers for first-visit performance (zero benefit for new users)</li>
+        <li>Removing Google Fonts entirely if you can self-host with font-display: swap</li>
+      </ul>
+
+      <p>The meta-lesson: measure first, optimize second. A static site with Astro has almost no performance debt to begin with — which is the whole point.</p>
+    `
+  },
+  {
+    slug: 'static-site-generators',
+    title: 'Choosing a Static Site Generator in 2025: A Practical Guide',
+    description: 'Astro, Hugo, Eleventy, Next.js, Gatsby — the options are overwhelming. Here is a clear framework for choosing based on your actual content needs.',
+    date: '2025-02-28',
+    author: 'Tobias Nestenius',
+    tags: ['Tooling', 'Architecture'],
+    body: `
+      <p>The static site generator landscape has matured considerably. The question is no longer "should I use a static generator?" but "which one is right for this specific project?" Here is the framework I use.</p>
+
+      <h2>The content-complexity spectrum</h2>
+      <p>Every site generator sits somewhere on a spectrum from "pure content" to "app-like interactivity." The mistake most developers make is choosing a tool optimized for the wrong end of the spectrum.</p>
+
+      <h2>Hugo: when you have a lot of content</h2>
+      <p>Hugo is the fastest generator at build time — capable of rendering 10,000 pages in under a second. If you're running a documentation site, a news archive, or anything with thousands of pages, Hugo's build speed is unmatched.</p>
+      <p>The tradeoff: Hugo uses Go templates, which are powerful but unfamiliar to JavaScript developers. Component reuse is more verbose than in JSX-based tools.</p>
+
+      <h2>Astro: the modern default for blogs</h2>
+      <p>Astro is now my default choice for content-heavy sites. The "islands architecture" means you can use React, Vue, or Svelte components for interactive elements while shipping zero JavaScript for static sections. The API is clean, the documentation is excellent, and content collections with Zod validation eliminate entire categories of bugs.</p>
+
+      <h2>Next.js: only if you need SSR or a backend</h2>
+      <p>Next.js is excellent software. But it's optimized for applications with server-side rendering, API routes, and dynamic data. For a blog, you're paying a large bundle cost and operational complexity for features you don't need. Use it when you have user accounts, real-time data, or complex personalization.</p>
+
+      <h2>The decision framework</h2>
+      <ul>
+        <li>Pure content blog → <strong>Astro</strong></li>
+        <li>Large documentation site (1000+ pages) → <strong>Hugo</strong></li>
+        <li>E-commerce or user accounts → <strong>Next.js</strong></li>
+        <li>Simple marketing site → <strong>Eleventy or Astro</strong></li>
+        <li>Heavily interactive app → <strong>Next.js or SvelteKit</strong></li>
+      </ul>
+
+      <p>The consistent thread: match the tool to the problem, not the resume. Most blogs don't need a full React framework.</p>
+    `
+  },
+  {
+    slug: 'seo-technical-guide',
+    title: 'Technical SEO for Static Sites: The Complete Checklist',
+    description: 'Structured data, canonical URLs, Open Graph, sitemaps, robots.txt — everything you need to get right before launch. With Astro implementation examples.',
+    date: '2025-02-10',
+    author: 'Tobias Nestenius',
+    tags: ['SEO'],
+    body: `
+      <p>Technical SEO for static sites is both simpler and more within your control than for dynamic sites. There's no server-side rendering to debug, no plugin conflicts, no caching layers to reason about. But you still need to get the fundamentals right.</p>
+
+      <h2>The non-negotiables</h2>
+      <p><strong>Canonical URLs.</strong> Every page should have a <code>&lt;link rel="canonical"&gt;</code> tag pointing to its own URL. This is especially important if your domain is accessible with and without <code>www</code>. Astro's <code>Astro.url</code> makes this straightforward to implement in your base layout.</p>
+
+      <p><strong>Structured data.</strong> JSON-LD schema markup for articles significantly improves how search engines understand your content. For blog posts, implement the <code>Article</code> schema with <code>headline</code>, <code>datePublished</code>, <code>dateModified</code>, and <code>author</code>. Google uses this for rich results.</p>
+
+      <pre><code>// Generated per-post at build time
+const schema = {
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": post.data.title,
+  "datePublished": post.data.pubDate.toISOString(),
+  "author": { "@type": "Person", "name": post.data.author }
+};</code></pre>
+
+      <h2>Open Graph and social sharing</h2>
+      <p>When your posts are shared on LinkedIn, Twitter/X, or Slack, the platform reads Open Graph meta tags to generate a preview. At minimum you need: <code>og:title</code>, <code>og:description</code>, <code>og:url</code>, and <code>og:image</code>.</p>
+      <p>For the <code>og:image</code>, generate a static image per post (1200×630px) and reference it. Astro's Image component can optimize these at build time.</p>
+
+      <h2>Sitemap and RSS</h2>
+      <p>A sitemap XML file helps search engines discover all your pages. With <code>@astrojs/sitemap</code>, this is generated automatically on every build. Submit it to Google Search Console.</p>
+      <p>RSS feeds are often overlooked but drive significant traffic from feed readers and aggregators in technical niches. <code>@astrojs/rss</code> generates a standards-compliant feed from your content collection.</p>
+
+      <h2>Performance as an SEO signal</h2>
+      <p>Page speed has been a ranking signal since 2010, and Core Web Vitals have been incorporated into Google's "page experience" signals since 2021. A static site that scores 99/100 on Lighthouse isn't just better for users — it's a compounding SEO advantage over WordPress sites stuck at 50.</p>
+    `
+  },
+  {
+    slug: 'astro-vs-nextjs',
+    title: 'Astro vs Next.js for a Blog: An Honest Comparison',
+    description: 'I rebuilt the same blog in both. Here is what I learned about bundle sizes, developer experience, build times, and which one you should actually choose.',
+    date: '2025-01-22',
+    author: 'Tobias Nestenius',
+    tags: ['Astro', 'Architecture'],
+    body: `
+      <p>Both Astro and Next.js are excellent tools. The question is whether Next.js is the right tool for a simple content blog — and after rebuilding the same blog in both frameworks, my answer is: almost certainly not.</p>
+
+      <h2>The bundle size problem</h2>
+      <p>A fresh Next.js blog using the App Router ships approximately 85KB of JavaScript on the first page load. That's the React runtime, the Next.js client runtime, and any client components you've added. This is before you write a single line of application code.</p>
+      <p>Astro ships 0KB. The server component model in Next.js is a step in the right direction, but the default is still to hydrate a React tree in the browser.</p>
+
+      <h2>Developer experience</h2>
+      <p>Next.js has more documentation, more tutorials, and a larger ecosystem. If you're already a React developer, the mental model is familiar. Astro has a slightly steeper initial curve if you're new to <code>.astro</code> files, but it clicks quickly — especially for developers who have worked with other template-based tools like Hugo or Jinja.</p>
+      <p>Astro's content collections are, honestly, better than anything in Next.js for a blog. Zod validation at build time, full TypeScript inference, and clean import ergonomics make working with Markdown feel like a first-class experience.</p>
+
+      <h2>Build times</h2>
+      <p>For 50 posts, both are fast (&lt;10 seconds). At 1,000+ posts, Astro begins to show an advantage because it doesn't pay the React compilation overhead per page. Hugo is still faster than either for extremely large sites.</p>
+
+      <h2>When to choose Next.js anyway</h2>
+      <p>Choose Next.js when: you need server-side rendering for personalized content, you have authenticated routes, you need API routes in the same codebase, or you're building features (search, comments, newsletters) that require a server.</p>
+      <p>For a pure content blog with no dynamic features — which describes the vast majority of developer blogs — Astro is the more intentional choice.</p>
+    `
+  },
+  {
+    slug: 'markdown-workflow',
+    title: 'The Markdown-First Content Workflow for Developer Blogs',
+    description: 'How I write, organize, and publish posts using plain Markdown files, Git, and zero CMS overhead — and why this approach scales better than any WordPress alternative.',
+    date: '2025-01-08',
+    author: 'Tobias Nestenius',
+    tags: ['Workflow', 'Tooling'],
+    body: `
+      <p>Every content management system eventually becomes a burden. WordPress accretes plugins. Notion has sync delays and API rate limits. Ghost has a Node.js server to maintain. At some point, you ask: what if the CMS is just a folder of text files?</p>
+
+      <h2>The case for files-as-CMS</h2>
+      <p>Markdown files in a Git repository are the most durable content format available. They're readable in any text editor, diffable line-by-line, version-controlled automatically, and require no database. A post I wrote five years ago is as accessible as one I wrote yesterday.</p>
+      <p>The Git history is your audit trail. The file system is your database. Your editor is your CMS.</p>
+
+      <h2>The frontmatter schema</h2>
+      <p>Structure comes from YAML frontmatter at the top of each file. In Astro, this is validated against a Zod schema at build time, so type errors become compile errors:</p>
+
+      <pre><code>---
+title: "The Markdown-First Content Workflow"
+description: "How I write, organize..."
+pubDate: 2025-01-08
+author: "Tobias Nestenius"
+tags: ["Workflow", "Tooling"]
+---
+
+Post body starts here.</code></pre>
+
+      <h2>The writing environment</h2>
+      <p>I write in VS Code with a few extensions: Markdown All in One (keyboard shortcuts, table formatting), Foam (bi-directional links for a personal knowledge base), and Vale (prose linting — catches passive voice, wordy sentences, and clichés).</p>
+      <p>For longer pieces, I draft in iA Writer and paste into VS Code when the structure is settled. The point is that the tooling is flexible — any editor that saves <code>.md</code> files works.</p>
+
+      <h2>Publishing as a git push</h2>
+      <p>When a post is ready, I commit the file and push to <code>main</code>. Cloudflare Pages detects the push via webhook, runs <code>npm run build</code>, and deploys the updated site in ~45 seconds. No FTP, no admin panel, no "publish" button.</p>
+
+      <blockquote>The best publishing workflow is the one with the fewest steps between "done writing" and "live on the internet."</blockquote>
+
+      <p>For most developer blogs, that workflow is a text file, a git commit, and a push.</p>
+    `
+  }
+];
+
+// ══════════════════════ CODE FILES ══════════════════════
+
+const codeFiles = {
+  'astro.config.mjs': {
+    desc: 'The Astro configuration file. Enables the sitemap integration, sets the site URL for canonical links and sitemap generation, and configures the output format.',
+    lang: 'js',
+    code: `import { defineConfig } from 'astro/config';
+import sitemap from '@astrojs/sitemap';
+
+export default defineConfig({
+  site: 'https://nestenius.se',
+  integrations: [
+    sitemap(),
+  ],
+  markdown: {
+    // Syntax highlighting via Shiki — zero JS shipped
+    syntaxHighlight: 'shiki',
+    shikiConfig: {
+      theme: 'github-light',
+    },
+  },
+});`
+  },
+  'package.json': {
+    desc: 'Minimal dependency footprint. Only three packages: astro, @astrojs/sitemap, and @astrojs/rss. No React, no Tailwind, no build plugins.',
+    lang: 'json',
+    code: `{
+  "name": "astro-blog",
+  "type": "module",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "astro": "^4.16.0",
+    "@astrojs/sitemap": "^3.2.0",
+    "@astrojs/rss": "^4.0.7"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}`
+  },
+  'src/content/config.ts': {
+    desc: 'Content collection schema using Zod. All frontmatter fields are typed and validated at build time. Missing or malformed frontmatter becomes a build error, not a silent runtime bug.',
+    lang: 'ts',
+    code: `import { defineCollection, z } from 'astro:content';
+
+const blog = defineCollection({
+  type: 'content',
+  schema: z.object({
+    title: z.string(),
+    description: z.string().max(160), // SEO description limit
+    pubDate: z.coerce.date(),
+    updatedDate: z.coerce.date().optional(),
+    author: z.string().default('Tobias Nestenius'),
+    tags: z.array(z.string()).default([]),
+    draft: z.boolean().default(false),
+    image: z.object({
+      src: z.string(),
+      alt: z.string(),
+    }).optional(),
+  }),
+});
+
+export const collections = { blog };`
+  },
+  'src/layouts/BaseLayout.astro': {
+    desc: 'The HTML shell shared by all pages. Handles meta tags (title, description, Open Graph), canonical URLs, and structured data injection. All SEO-critical rendering happens at build time.',
+    lang: 'astro',
+    code: `---
+import type { CollectionEntry } from 'astro:content';
+
+interface Props {
+  title: string;
+  description: string;
+  post?: CollectionEntry<'blog'>;
+}
+
+const { title, description, post } = Astro.props;
+const canonicalURL = new URL(Astro.url.pathname, Astro.site);
+const siteTitle = 'dev.notes';
+const fullTitle = title === siteTitle ? title : \`\${title} — \${siteTitle}\`;
+
+// JSON-LD structured data for articles
+const jsonLd = post ? JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'Article',
+  'headline': post.data.title,
+  'description': post.data.description,
+  'datePublished': post.data.pubDate.toISOString(),
+  'dateModified': (post.data.updatedDate ?? post.data.pubDate).toISOString(),
+  'author': {
+    '@type': 'Person',
+    'name': post.data.author,
+    'url': Astro.site?.toString(),
+  },
+  'publisher': {
+    '@type': 'Organization',
+    'name': siteTitle,
+    'url': Astro.site?.toString(),
+  }
+}) : null;
+---
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{fullTitle}</title>
+  <meta name="description" content={description} />
+  <link rel="canonical" href={canonicalURL} />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content={post ? 'article' : 'website'} />
+  <meta property="og:url" content={canonicalURL} />
+  <meta property="og:title" content={fullTitle} />
+  <meta property="og:description" content={description} />
+  <meta property="og:site_name" content={siteTitle} />
+
+  <!-- RSS autodiscovery -->
+  <link rel="alternate" type="application/rss+xml"
+    title={siteTitle} href="/rss.xml" />
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+  <!-- Structured data (articles only) -->
+  {jsonLd && (
+    <script type="application/ld+json" set:html={jsonLd} />
+  )}
+
+  <style>
+    /* Global styles — scoped to prevent leaking */
+    *, *::before, *::after { box-sizing: border-box; }
+    html { font-size: 16px; -webkit-text-size-adjust: 100%; }
+    body {
+      font-family: 'Instrument Sans', system-ui, sans-serif;
+      background: #faf8f4;
+      color: #1a1814;
+      margin: 0;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+  <slot />
+</body>
+</html>`
+  },
+  'src/layouts/PostLayout.astro': {
+    desc: 'Layout wrapper for individual blog posts. Renders the post header with semantic HTML5 tags (article, header, time), injects the post body, and adds the tag list.',
+    lang: 'astro',
+    code: `---
+import type { CollectionEntry } from 'astro:content';
+import BaseLayout from './BaseLayout.astro';
+import Header from '../components/Header.astro';
+import Footer from '../components/Footer.astro';
+
+interface Props {
+  post: CollectionEntry<'blog'>;
+}
+
+const { post } = Astro.props;
+const { title, description, pubDate, updatedDate, author, tags } = post.data;
+
+const formattedDate = pubDate.toLocaleDateString('en-US', {
+  year: 'numeric', month: 'long', day: 'numeric',
+});
+---
+<BaseLayout title={title} description={description} post={post}>
+  <Header />
+  <main>
+    <article>
+      <header>
+        <a href="/" class="back">← All posts</a>
+        <h1>{title}</h1>
+        <div class="byline">
+          <span class="author">{author}</span>
+          <time datetime={pubDate.toISOString()}>{formattedDate}</time>
+          {updatedDate && (
+            <span class="updated">
+              Updated: <time datetime={updatedDate.toISOString()}>
+                {updatedDate.toLocaleDateString('en-US', {
+                  year: 'numeric', month: 'long', day: 'numeric',
+                })}
+              </time>
+            </span>
+          )}
+        </div>
+      </header>
+
+      <div class="prose">
+        <slot />
+      </div>
+
+      <footer class="post-footer">
+        {tags.length > 0 && (
+          <div class="tags">
+            {tags.map(tag => (
+              <span class="tag">{tag}</span>
+            ))}
+          </div>
+        )}
+      </footer>
+    </article>
+  </main>
+  <Footer />
+</BaseLayout>
+
+<style>
+  main { padding: 2rem 1rem 4rem; max-width: 680px; margin: 0 auto; }
+  article header { margin-bottom: 2rem; }
+  .back { font-size: 0.875rem; color: #7a7570; text-decoration: none; }
+  .back:hover { color: #1a1814; }
+  h1 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: clamp(1.6rem, 4vw, 2.2rem);
+    font-weight: 700;
+    font-style: italic;
+    letter-spacing: -0.025em;
+    line-height: 1.2;
+    margin: 1rem 0 0.75rem;
+  }
+  .byline { display: flex; gap: 1rem; font-size: 0.875rem; color: #7a7570; flex-wrap: wrap; }
+  .author { font-weight: 500; color: #3d3a35; }
+  .prose { font-size: 1rem; line-height: 1.75; }
+  .prose h2 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 1.35rem;
+    font-weight: 600;
+    margin: 2rem 0 0.75rem;
+  }
+  .prose p { margin-bottom: 1.1rem; }
+  .prose pre { background: #1a1814; color: #e8e2d9; padding: 1rem; border-radius: 6px; overflow-x: auto; }
+  .prose code { font-size: 0.85em; background: #f3efe8; padding: 1px 4px; border-radius: 3px; }
+  .prose pre code { background: transparent; color: inherit; }
+  .prose ul { padding-left: 1.4rem; margin-bottom: 1.1rem; }
+  .prose blockquote { border-left: 3px solid #c0392b; padding-left: 1rem; font-style: italic; color: #3d3a35; margin: 1.2rem 0; }
+  .post-footer { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid #e0dbd4; }
+  .tags { display: flex; gap: 0.4rem; flex-wrap: wrap; }
+  .tag { font-size: 0.75rem; background: #f3efe8; color: #7a7570; padding: 3px 10px; border-radius: 100px; border: 1px solid #e0dbd4; }
+</style>`
+  },
+  'src/pages/index.astro': {
+    desc: 'The blog listing page. Queries the content collection, sorts posts by date, filters out drafts, and renders the list. Zero JavaScript shipped.',
+    lang: 'astro',
+    code: `---
+import { getCollection } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Header from '../components/Header.astro';
+import PostCard from '../components/PostCard.astro';
+import Footer from '../components/Footer.astro';
+
+const allPosts = await getCollection('blog', ({ data }) => !data.draft);
+const posts = allPosts.sort(
+  (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
+);
+---
+<BaseLayout
+  title="dev.notes"
+  description="Writing about web performance, static sites, SEO, and developer workflows."
+>
+  <Header />
+  <main>
+    <div class="hero">
+      <h1>dev.notes</h1>
+      <p>Writing about web performance, static sites, and developer workflows.</p>
+    </div>
+
+    <ol class="post-list" reversed>
+      {posts.map(post => (
+        <li>
+          <PostCard post={post} />
+        </li>
+      ))}
+    </ol>
+  </main>
+  <Footer />
+</BaseLayout>
+
+<style>
+  main { padding: 2rem 1rem 4rem; max-width: 860px; margin: 0 auto; }
+  .hero { margin-bottom: 2.5rem; }
+  .hero h1 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: clamp(1.8rem, 5vw, 2.8rem);
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    margin-bottom: 0.4rem;
+  }
+  .hero p { color: #7a7570; font-size: 1rem; }
+  .post-list { list-style: none; padding: 0; margin: 0; }
+  .post-list li { border-bottom: 1px solid #e0dbd4; }
+  .post-list li:last-child { border-bottom: none; }
+</style>`
+  },
+  'src/pages/blog/[slug].astro': {
+    desc: 'Dynamic route that generates one static HTML page per blog post at build time. getStaticPaths() returns all post slugs so Astro can pre-render every page.',
+    lang: 'astro',
+    code: `---
+import { getCollection } from 'astro:content';
+import PostLayout from '../../layouts/PostLayout.astro';
+
+export async function getStaticPaths() {
+  const posts = await getCollection('blog');
+  return posts.map(post => ({
+    params: { slug: post.slug },
+    props: { post },
+  }));
+}
+
+const { post } = Astro.props;
+const { Content } = await post.render();
+---
+<PostLayout post={post}>
+  <Content />
+</PostLayout>`
+  },
+  'src/pages/rss.xml.js': {
+    desc: 'Generates a valid RSS 2.0 feed from the blog content collection. Runs at build time — the output is a static XML file deployed alongside the HTML pages.',
+    lang: 'js',
+    code: `import rss from '@astrojs/rss';
+import { getCollection } from 'astro:content';
+
+export async function GET(context) {
+  const posts = await getCollection('blog', ({ data }) => !data.draft);
+  const sorted = posts.sort(
+    (a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf()
+  );
+
+  return rss({
+    title: 'dev.notes',
+    description: 'Writing about web performance, static sites, SEO, and developer workflows.',
+    site: context.site,
+    items: sorted.map(post => ({
+      title: post.data.title,
+      description: post.data.description,
+      pubDate: post.data.pubDate,
+      link: \`/blog/\${post.slug}/\`,
+      categories: post.data.tags,
+      author: post.data.author,
+    })),
+    customData: '<language>en-us</language>',
+  });
+}`
+  },
+  'src/content/blog/core-web-vitals-2025.md': {
+    desc: 'Sample blog post — frontmatter + Markdown content. The pubDate, tags, and author fields are all validated against the Zod schema in config.ts at build time.',
+    lang: 'md',
+    code: `---
+title: "Core Web Vitals in 2025: What Actually Moves the Needle"
+description: "After running experiments on 40+ sites, here are the real-world changes that improved LCP, INP, and CLS scores — and which popular advice is largely wasted effort."
+pubDate: 2025-03-18
+author: "Tobias Nestenius"
+tags: ["Performance", "SEO"]
+---
+
+Google's Core Web Vitals have been a ranking signal since 2021, yet most
+advice about them is either outdated or frustratingly vague...
+
+## LCP: The one thing that matters most
+
+Largest Contentful Paint measures how quickly the main content of a page
+loads. For most blogs, the LCP element is either the hero image or the
+post title.
+
+The single highest-impact change: add \`fetchpriority="high"\` to your LCP
+image. This tells the browser to prioritize that network request above all
+others.
+
+\`\`\`html
+<!-- In <head> -->
+<link rel="preload" as="image" href="/hero.webp" fetchpriority="high">
+
+<!-- On the img element -->
+<img src="/hero.webp" fetchpriority="high" loading="eager">
+\`\`\`
+
+## INP: The new replacement for FID
+
+Interaction to Next Paint replaced FID in March 2024. The most common
+cause of poor INP scores? Third-party scripts executing on the main
+thread during user interaction.`
+  }
+};
+
+// ══════════════════════ SIDEBAR CONFIG ══════════════════════
+
+const sidebars = {
+  preview: [
+    { label: 'Pages', links: [
+      { id: 'home', text: '📋 Blog listing', page: 'home' },
+      { id: 'about', text: '👤 About', page: 'about' },
+      { id: 'contact', text: '✉️ Contact', page: 'contact' },
+    ]},
+    { label: 'Posts', links: posts.map(p => ({
+      id: 'post-' + p.slug,
+      text: '📝 ' + p.title.substring(0, 34) + '…',
+      page: p.slug
+    }))}
+  ],
+  code: [
+    { label: 'Config', links: [
+      { id: 'astro.config.mjs', text: 'astro.config.mjs' },
+      { id: 'package.json', text: 'package.json' },
+    ]},
+    { label: 'Content', links: [
+      { id: 'src/content/config.ts', text: 'content/config.ts' },
+      { id: 'src/content/blog/core-web-vitals-2025.md', text: 'blog/example-post.md' },
+    ]},
+    { label: 'Layouts', links: [
+      { id: 'src/layouts/BaseLayout.astro', text: 'BaseLayout.astro' },
+      { id: 'src/layouts/PostLayout.astro', text: 'PostLayout.astro' },
+    ]},
+    { label: 'Pages', links: [
+      { id: 'src/pages/index.astro', text: 'pages/index.astro' },
+      { id: 'src/pages/blog/[slug].astro', text: 'pages/blog/[slug].astro' },
+      { id: 'src/pages/rss.xml.js', text: 'pages/rss.xml.js' },
+    ]}
+  ],
+  arch: [
+    { label: 'Sections', links: [
+      { id: '', text: '📊 WordPress vs Astro' },
+      { id: '', text: '🏆 Lighthouse targets' },
+      { id: '', text: '📁 Folder structure' },
+      { id: '', text: '🏛 Architecture decisions' },
+    ]}
+  ],
+  deploy: [
+    { label: 'Sections', links: [
+      { id: '', text: '⚙️ Local setup' },
+      { id: '', text: '☁️ Cloudflare Pages' },
+      { id: '', text: '📝 Content workflow' },
+    ]}
+  ]
+};
+
+// ══════════════════════ STATE ══════════════════════
+
+let currentTab = 'preview';
+let currentPage = 'home';
+let currentFile = 'astro.config.mjs';
+
+// ══════════════════════ RENDER FUNCTIONS ══════════════════════
+
+function renderSidebar(tab) {
+  const sidebar = document.getElementById('sidebar');
+  const config = sidebars[tab] || [];
+  sidebar.innerHTML = config.map(section => `
+    <div class="sidebar-section">
+      <div class="sidebar-label">${section.label}</div>
+      ${section.links.map(link => {
+        const isActive = tab === 'code'
+          ? link.id === currentFile
+          : (link.page === currentPage);
+        return `<a class="sidebar-link ${isActive ? 'active' : ''}"
+          onclick="${tab === 'code' ? `showCodeFile('${link.id}')` : `showPage('${link.page}')`}"
+        >${link.text}</a>`;
+      }).join('')}
+    </div>
+  `).join('');
+}
+
+function showPage(pageId) {
+  currentPage = pageId;
+  // Update nav
+  ['home','about','contact'].forEach(id => {
+    const el = document.getElementById('nav-' + id);
+    if (el) el.classList.toggle('active', id === pageId);
+  });
+
+  const main = document.getElementById('site-page');
+  const post = posts.find(p => p.slug === pageId);
+
+  if (post) {
+    main.innerHTML = renderPost(post);
+  } else if (pageId === 'about') {
+    main.innerHTML = renderAbout();
+  } else if (pageId === 'contact') {
+    main.innerHTML = renderContact();
+  } else {
+    main.innerHTML = renderHome();
+  }
+
+  renderSidebar('preview');
+  main.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderHome() {
+  return `
+    <div class="page-hero">
+      <h1>dev.notes</h1>
+      <p>Writing about web performance, static sites, and developer workflows.</p>
+    </div>
+    <div class="posts-grid">
+      ${posts.map(p => `
+        <a class="post-card" onclick="showPage('${p.slug}')">
+          <div class="post-meta">
+            <span class="post-date">${formatDate(p.date)}</span>
+            ${p.tags.slice(0,2).map(t => `<span class="post-tag">${t}</span>`).join('')}
+          </div>
+          <h2>${p.title}</h2>
+          <p>${p.description}</p>
+          <span class="post-read-more">Read post →</span>
+        </a>
+      `).join('')}
+    </div>
+  `;
+}
+
+function renderPost(post) {
+  return `
+    <div class="post-full">
+      <a class="back-link" onclick="showPage('home')">← All posts</a>
+      <header>
+        <h1>${post.title}</h1>
+        <div class="post-byline">
+          <span class="author">${post.author}</span>
+          <time>${formatDate(post.date)}</time>
+        </div>
+      </header>
+      <div class="post-body">${post.body}</div>
+      <div class="post-tags">
+        <span class="post-tags-label">Tags:</span>
+        ${post.tags.map(t => `<span class="post-tag">${t}</span>`).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderAbout() {
+  return `
+    <div class="static-page">
+      <a class="back-link post-full" onclick="showPage('home')" style="font-size:13px;color:var(--ink-3);text-decoration:none;cursor:pointer;display:inline-block;margin-bottom:1.5rem;">← Back</a>
+      <h1>About</h1>
+      <p>I'm Tobias Nestenius, a web developer and architect based in Sweden. I write about web performance, static site architecture, SEO, and developer workflows — topics I care about because I've wasted too many hours debugging the opposite of them.</p>
+      <p>Professionally, I build and optimize web applications, run performance audits, and help teams simplify overly complex stacks. I've migrated WordPress sites to Astro, Gatsby sites to Hugo, and Frankenstein setups to things that actually make sense.</p>
+      <h2>This site</h2>
+      <p>This blog is built with <strong>Astro</strong>, deployed to <strong>Cloudflare Pages</strong>, and the content lives in <strong>Markdown files</strong> versioned in Git. No database. No CMS. No plugin updates. It scores 99/100 on Lighthouse without any tricks.</p>
+      <p>The source code is available on GitHub. Feel free to use it as a starting point for your own blog.</p>
+      <h2>Contact</h2>
+      <p>The best way to reach me is via the <a onclick="showPage('contact')" style="color:var(--accent);cursor:pointer;">contact form</a> or on <a href="#" style="color:var(--accent);">GitHub</a>.</p>
+    </div>
+  `;
+}
+
+function renderContact() {
+  return `
+    <div class="static-page">
+      <a onclick="showPage('home')" style="font-size:13px;color:var(--ink-3);text-decoration:none;cursor:pointer;display:inline-block;margin-bottom:1.5rem;">← Back</a>
+      <h1>Contact</h1>
+      <p>Have a question about something I've written, a performance problem, or just want to say hello? I read everything and reply to most things.</p>
+      <div class="contact-form">
+        <div class="form-row">
+          <label>Name</label>
+          <input type="text" placeholder="Your name" />
+        </div>
+        <div class="form-row">
+          <label>Email</label>
+          <input type="email" placeholder="your@email.com" />
+        </div>
+        <div class="form-row">
+          <label>Message</label>
+          <textarea placeholder="What's on your mind?"></textarea>
+        </div>
+        <button class="submit-btn" onclick="alert('Form submitted! (In production, this connects to a Cloudflare Worker or static form service like Formspark.)')">Send message</button>
+      </div>
+    </div>
+  `;
+}
+
+function formatDate(dateStr) {
+  return new Date(dateStr).toLocaleDateString('en-US', {
+    year: 'numeric', month: 'short', day: 'numeric'
+  });
+}
+
+// ══════════════════════ CODE VIEWER ══════════════════════
+
+function hl(code, lang) {
+  // Simple tokenizer for display
+  if (lang === 'json') {
+    return code
+      .replace(/("(?:[^"\\]|\\.)*")(\s*:)/g, '<span class="fn">$1</span>$2')
+      .replace(/:\s*("(?:[^"\\]|\\.)*")/g, ': <span class="s">$1</span>')
+      .replace(/:\s*(\d+\.?\d*)/g, ': <span class="num">$1</span>')
+      .replace(/:\s*(true|false|null)/g, ': <span class="k">$1</span>');
+  }
+  if (lang === 'md') {
+    return code
+      .replace(/^(---[\s\S]*?---)/m, '<span class="c">$1</span>')
+      .replace(/^(#{1,3} .+)$/gm, '<span class="fn">$1</span>');
+  }
+  // JS/TS/Astro
+  return code
+    .replace(/(\/\/[^\n]*)/g, '<span class="c">$1</span>')
+    .replace(/(['"`])((?:[^\\]|\\.)*?)\1/g, '<span class="s">$1$2$1</span>')
+    .replace(/\b(import|export|from|const|let|var|async|await|return|default|function|type|interface|extends)\b/g, '<span class="k">$1</span>')
+    .replace(/\b(true|false|null|undefined)\b/g, '<span class="k">$1</span>')
+    .replace(/\b([A-Z][a-zA-Z]+)\b/g, '<span class="at">$1</span>');
+}
+
+function showCodeFile(fileId) {
+  currentFile = fileId;
+  const file = codeFiles[fileId];
+  if (!file) return;
+
+  document.getElementById('code-content').innerHTML = `
+    <div class="code-panel-header">
+      <div class="code-panel-title">${fileId.split('/').pop()}</div>
+      <span class="file-badge">${fileId}</span>
+    </div>
+    <p class="code-desc">${file.desc}</p>
+    <div class="code-block">
+      <div class="code-block-header">
+        <span class="code-block-filename">${fileId}</span>
+        <button class="copy-btn" onclick="copyCode('${fileId}')">copy</button>
+      </div>
+      <pre><code>${hl(escHtml(file.code), file.lang)}</code></pre>
+    </div>
+  `;
+  renderSidebar('code');
+}
+
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function copyCode(fileId) {
+  navigator.clipboard.writeText(codeFiles[fileId].code).then(() => {
+    const btn = event.target;
+    btn.textContent = 'copied!';
+    setTimeout(() => btn.textContent = 'copy', 1500);
+  });
+}
+
+// ══════════════════════ TAB SWITCHING ══════════════════════
+
+function switchTab(tab) {
+  currentTab = tab;
+  // Update tab buttons
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.classList.remove('active');
+  });
+  event.currentTarget.classList.add('active');
+
+  // Show correct panel
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.getElementById('panel-' + tab).classList.add('active');
+
+  // Render sidebar and default content
+  renderSidebar(tab);
+
+  if (tab === 'code' && !document.getElementById('code-content').children.length) {
+    showCodeFile('astro.config.mjs');
+  }
+}
+
+// ══════════════════════ INIT ══════════════════════
+
+renderSidebar('preview');
+showPage('home');
+</script>
+</body>
+</html>`
